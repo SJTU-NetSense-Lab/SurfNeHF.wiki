@@ -12,14 +12,16 @@ Choose a scene configuration from `config/`. Shared defaults are omitted from th
 | Setting | Meaning |
 |---|---|
 | `train.T_max` | Cosine scheduler period in optimizer steps, default `3000`. |
+| `mask.spacing_m` | Footprint grid spacing in meters: `0.5` for Sionna, `2.0` for SJTU. |
 | `train.epochs` | Total training epochs; the phase schedule does not extend this total. |
+| `model.NeHF.output_scale` | Multiplier applied to the unbounded SIREN output, in normalized height units; it is not a height cap. |
 | `model.BRDF.spatially_varying` | Encode surface intersection positions alongside angular BRDF inputs. Enabled by default. |
 | `model.source_power.learnable` | Learn an independent incident-power offset for each source. Enabled by default. |
 | `model.source_power.initial_amplitude` | Initial incident amplitude, default `1e-3`. |
 | `train.mask_loss_weight` | Normalized footprint-loss control, default `0.2`. |
 | `model.render.signal_eps` | Numerical amplitude epsilon inside the logarithm, default `6e-5`. |
 
-Resume restores the checkpoint's optimizer and scheduler, including its saved `T_max`. To use the updated `T_max=3000` configuration, start a fresh experiment. Mid-epoch resume reshuffles observations; it preserves the total iteration budget but is not a bitwise replay of an uninterrupted run.
+Resume restores the checkpoint's optimizer and scheduler, including its saved `T_max`. Mid-epoch resume reshuffles observations; it preserves the total iteration budget but is not a bitwise replay of an uninterrupted run.
 
 Source-power offsets start at zero in dB. Incident amplitude is `initial_amplitude * 10**(offset_db / 20)`; it is not an absolute transmitter power in dBm. The source table is saved in checkpoints, and `source_powers.csv` records learned values. Set `learnable: false` for fixed-power experiments. See [source identities](#input-format) when observed angles contain noise.
 
@@ -49,7 +51,7 @@ Public SenseMyCity measurements should be downloaded from the official source, t
 
 ### Real measurements
 
-`main.py --mode eval --resume CHECKPOINT` evaluates reconstructed geometry. For SJTU it reads the semicolon-delimited GT and shared geographic origin. GT codes 2/3 are occupied; other codes are open. The prediction uses these height rules: below 4 m, compare reconstructed height to 4 m; otherwise compare to the sample height minus 2 m plus the evaluator threshold. The reported `accuracy` is balanced accuracy, the mean of occupied and open recall.
+`python main.py --mode eval --config config/sjtu.yml --resume CHECKPOINT` evaluates reconstructed geometry. For SJTU it reads the semicolon-delimited GT and shared geographic origin. GT codes 2/3 are occupied; other codes are open. The prediction uses these height rules: below 4 m, compare reconstructed height to 4 m; otherwise compare to the sample height minus 2 m plus the evaluator threshold. The reported `accuracy` is balanced accuracy, the mean of occupied and open recall.
 
 ### Mesh geometry
 
@@ -72,7 +74,7 @@ The bounds above are an example; choose the ROI for your scene. Supply a **fixed
 <a id="mesh-reconstruction"></a>
 ## Point-cloud and mesh export
 
-`utils/export_pcd.py` exports roof and bottom points in world meters using gradient-adaptive sampling. `utils/export_mesh.py` exports a mesh using the same sampled surface and Open3D Poisson reconstruction. Each tool can start directly from a checkpoint; exporting a point-cloud file first is optional.
+`utils/export_pcd.py` exports roof and bottom points in world meters using gradient-adaptive sampling using `mask.spacing_m` from the scene configuration. `utils/export_mesh.py` exports a mesh using the same sampled surface and Open3D Poisson reconstruction. Each tool can start directly from a checkpoint; exporting a point-cloud file first is optional.
 
 Use the configuration belonging to the checkpoint. The mesh exporter downsamples at 0.15 m, derives roof normals from NeHF gradients, sets bottom normals downward and supplies outward-facing footprint boundary wall points. It runs Screened Poisson at depth 9, removes degenerate and non-manifold primitives, then simplifies to a target of 50,000 triangles. `--target-triangles 0` disables simplification. All operations leave the learned height field unchanged.
 
